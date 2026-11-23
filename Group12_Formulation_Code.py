@@ -36,7 +36,7 @@ k_v = np.pi/4    # - (cylinderical shape factor)
 # Discretization parameters for crystal size (L)
 L_max = 500.0                                       # μm (maximum length of crystal)
 delta_L = 1.0                                       # μm (bin length for discretization)
-L_edges = np.arange(0, L_max + delta_L, delta_L)    # μm (edges of the bins)
+L_edges = np.arange(0, L_max, delta_L)              # μm (edges of the bins)
 L_centers = (L_edges[:-1] + L_edges[1:]) / 2        # μm (centers of the bins)
 N_bins = len(L_centers)                             # Number of bins
 
@@ -52,8 +52,7 @@ def solubility(T):
 
 # Equations for temperature
 def temperature(t):
-    T_final = 5.0                              # °C (final temperature that we chose)
-    return T_0 - (T_0 - T_final) * (t / t_max) # assumption : linear cooling profile
+    return np.full_like(t, T_0, dtype = float)
 
 # Calculate growth rate and solubility rate with parameters defined
 # If merged with main coding, we can just call the J and G defined (J_model and G_model)
@@ -62,7 +61,7 @@ def G_model(S, k1, k2):
     return k1 * (S_safe - 1.0) ** k2
 
 def J_model(S, A, B):
-    S_safe = np.maximum(S, 1.0001)  # Ensure S is at least 1.0001 to avoid negative values, ln(1) = 0 and division by zero causes problems
+    S_safe = np.maximum(S, 1.01)  # Ensure S is at least 1.0001 to avoid negative values, ln(1) = 0 and division by zero causes problems
     return A * np.exp(- B / (np.log(S_safe)) ** 2)
 
 # Method of lines to solve PBE
@@ -82,10 +81,7 @@ def simulation_method_of_lines():
         S = c / c_star            # Calculate the supersaturation
         G = G_model(S, k1, k2)    # Growth rate
         J = J_model(S, A, B)      # Nucleation rate
-
-        # Mass balance for solute concentration = second moment of the CSD
-        mu_2 = np.sum(f * L_centers ** 2 * delta_L)  
-
+        
         # Creates an empty array of zeros with the exact same length
         df_dt = np.zeros_like(f)
 
@@ -96,10 +92,10 @@ def simulation_method_of_lines():
         df_dt[1:] = - G * (f[1:] - f[:-1]) / delta_L
 
         # Solute mass balance coupled to second moment of the CSD
-        dc_dt = - 3.0 * rho_c * k_v * G * mu_2
+        dc_dt = - rho_c * k_v * np.sum(L_centers**3 * df_dt * delta_L)
         return np.concatenate([[dc_dt], df_dt])
 
-    sol = solve_ivp(pbe_system, (0, t_max), y0_pbe, t_eval = t_eval, method = 'RK45')
+    sol = solve_ivp(pbe_system, (0, t_max), y0_pbe, t_eval = t_eval)
     return sol
 
 # Method of Moments (MoM) to solve PBE
@@ -173,6 +169,16 @@ num_mean_final_mom = mu_1_mom[-1] / np.maximum(mu_0_mom[-1], 1e-30)
 vol_mean_init_mom = mu_4_mom[0] / np.maximum(mu_3_mom[0], 1e-30)
 vol_mean_final_mom = mu_4_mom[-1] / np.maximum(mu_3_mom[-1], 1e-30)
 
+# Number of crystals = zeroth moment (mu_0), per kg solvent
+N_pbe = np.sum(f_pbe * delta_L, axis=0)   # MoL: sum of f*dL at every time point
+N_mom = mu_0_mom                          # MoM: mu_0 directly
+
+# Conservation of mass
+total_mass_pbe_init = c_pbe[0] + crystal_mass_pbe[0]
+total_mass_pbe_final = c_pbe[-1] + crystal_mass_pbe[-1]
+total_mass_mom_init = c_mom[0] + crystal_mass_mom[0]
+total_mass_mom_final = c_mom[-1] + crystal_mass_mom[-1]
+
 # Print results and comparison between the 2 methods
 print(f"{'Variables':<28} | {'MoL':>12} | {'MoM':>12}")
 print("-" * 58)
@@ -183,37 +189,16 @@ print("-" * 58)
 print(f"{'Initial Seed Mass (g)':<28} | {crystal_mass_pbe[0]:>12.4f} | {crystal_mass_mom[0]:>12.4f}")
 print(f"{'Final Crystal Mass (g)':<28} | {crystal_mass_pbe[-1]:>12.4f} | {crystal_mass_mom[-1]:>12.4f}")
 print(f"{'Crystal Mass Gained (g)':<28} | {crystal_mass_pbe[-1] - crystal_mass_pbe[0]:>12.4f} | {crystal_mass_mom[-1] - crystal_mass_mom[0]:>12.4f}")
+print("-" * 58)
+print(f"{'Total mass initial (g)':<28} | {total_mass_pbe_init:>12.4f} | {total_mass_mom_init:>12.4f}")
+print(f"{'Total mass final (g)':<28} | {total_mass_pbe_final:>12.4f} | {total_mass_mom_final:>12.4f}")
+print(f"{'Number of crystals initial':<28} | {N_pbe[0]:>12.4e} | {N_mom[0]:>12.4e}")
+print(f"{'Number of crystals final':<28} | {N_pbe[-1]:>12.4e} | {N_mom[-1]:>12.4e}")
 
-# Difference (MoM - MoL) and relative difference (%)
 c_consumed_pbe = c_pbe[0] - c_pbe[-1]
 c_consumed_mom = c_mom[0] - c_mom[-1]
 mass_gain_pbe = crystal_mass_pbe[-1] - crystal_mass_pbe[0]
 mass_gain_mom = crystal_mass_mom[-1] - crystal_mass_mom[0]
-
-print("\n============== Differences (MoM vs. MoL) ==============")
-difference = abs(c_mom[0] - c_pbe[0])
-r = (difference / c_pbe[0] * 100.0) if abs(c_pbe[0]) > 1e-15 else 0.0
-print(f"Initial Conc. Difference:            {difference:.4f} g/kg ({r:.2f}%)")
-
-difference = abs(c_mom[-1] - c_pbe[-1])
-r = (difference / c_pbe[-1] * 100.0) if abs(c_pbe[-1]) > 1e-15 else 0.0
-print(f"Final Conc. Difference:              {difference:.4f} g/kg ({r:.2f}%)")
-
-difference = abs(c_consumed_mom - c_consumed_pbe)
-r = (difference / c_consumed_pbe * 100.0) if abs(c_consumed_pbe) > 1e-15 else 0.0
-print(f"Solute Consumed Difference:          {difference:.4f} g/kg ({r:.2f}%)")
-
-difference = abs(crystal_mass_mom[0] - crystal_mass_pbe[0])
-r = (difference / crystal_mass_pbe[0] * 100.0) if abs(crystal_mass_pbe[0]) > 1e-15 else 0.0
-print(f"Initial Seed Mass Difference:        {difference:.4f} g ({r:.2f}%)")
-
-difference = abs(crystal_mass_mom[-1] - crystal_mass_pbe[-1])
-r = (difference / crystal_mass_pbe[-1] * 100.0) if abs(crystal_mass_pbe[-1]) > 1e-15 else 0.0
-print(f"Final Crystal Mass Difference:       {difference:.4f} g ({r:.2f}%)")
-
-difference = abs(mass_gain_mom - mass_gain_pbe)
-r = (difference / mass_gain_pbe * 100.0) if abs(mass_gain_pbe) > 1e-15 else 0.0
-print(f"Crystal Mass Gained Difference:      {difference:.4f} g ({r:.2f}%)")
 
 # MoL peak sizes and MoM number- & volume-weighted average lengths
 print("\n================= SIZE METRICS =================")
@@ -224,10 +209,13 @@ print(f"MoM Number-Weighted Mean final:      {num_mean_final_mom:.4f} μm")
 print(f"\nMoM Volume-Weighted Mean initial:    {vol_mean_init_mom:.4f} μm")
 print(f"MoM Volume-Weighted Mean final:      {vol_mean_final_mom:.4f} μm")
 
-# Plotting graph to see better the results, VERIFY LATER
-# Time in hours for readable x-axis
-t_hr_pbe = t_pbe / 3600.0
-t_hr_mom = t_mom / 3600.0
+# Plotting graph to see better the results
+# Time in seconds (linear axis, zoomed on the transient)
+t_s_pbe = t_pbe
+t_s_mom = t_mom
+
+# Zoom window (s) for the time plots: change this value to zoom in or out
+t_plot_max = 200.0
 
 # Solubility curve c*(T(t)) along the simulation time grid
 T_profile = temperature(t_pbe)
@@ -237,9 +225,9 @@ c_star_profile = solubility(T_profile)
 num_mean_mom = mu_1_mom / np.maximum(mu_0_mom, 1e-30)
 vol_mean_mom = mu_4_mom / np.maximum(mu_3_mom, 1e-30)
 
-# Indices for initial, mid-batch, and final CSD snapshots
+# Indices for CSD snapshots: initial, middle of the zoom window, final
 idx_init = 0
-idx_mid = len(t_pbe) // 2
+idx_mid = np.argmin(np.abs(t_pbe - t_plot_max / 2))
 idx_final = -1
 
 fig, axes = plt.subplots(2, 2, figsize=(13, 9))
@@ -247,30 +235,31 @@ fig.suptitle("Batch Cooling Crystallization: MoL vs. MoM Comparison", fontsize=1
 
 # 1. Solute concentration c(t) and solubility c*(T(t))
 ax = axes[0, 0]
-ax.plot(t_hr_pbe, c_pbe, label="c_pbe (MoL)", linewidth=2)
-ax.plot(t_hr_mom, c_mom, "--", label="c_mom (MoM)", linewidth=2)
-ax.plot(t_hr_pbe, c_star_profile, ":", label="Solubility c*(T)", linewidth=1.8)
+ax.plot(t_s_pbe, c_pbe, label="c_pbe (MoL)", linewidth=2)
+ax.plot(t_s_mom, c_mom, "--", label="c_mom (MoM)", linewidth=2)
+ax.plot(t_s_pbe, c_star_profile, ":", label="Solubility c*(T)", linewidth=1.8)
+ax.set_xlim(0, t_plot_max)
 ax.set_title("Solute Concentration vs. Time")
-ax.set_xlabel("Time (h)")
+ax.set_xlabel("Time (s)")
 ax.set_ylabel("Concentration (g/kg)")
 ax.legend()
 ax.grid(True, alpha=0.3)
 
 # 2. Total crystal mass: crystal_mass_pbe vs. crystal_mass_mom
 ax = axes[0, 1]
-ax.plot(t_hr_pbe, crystal_mass_pbe, label="crystal_mass_pbe (MoL)", linewidth=2)
-ax.plot(t_hr_mom, crystal_mass_mom, "--", label="crystal_mass_mom (MoM)", linewidth=2)
+ax.plot(t_s_pbe, crystal_mass_pbe, label="crystal_mass_pbe (MoL)", linewidth=2)
+ax.plot(t_s_mom, crystal_mass_mom, "--", label="crystal_mass_mom (MoM)", linewidth=2)
+ax.set_xlim(0, t_plot_max)
 ax.set_title("Total Crystal Mass vs. Time")
-ax.set_xlabel("Time (h)")
+ax.set_xlabel("Time (s)")
 ax.set_ylabel("Crystal Mass (g)")
 ax.legend()
 ax.grid(True, alpha=0.3)
 
 # 3. Crystal size distribution f_pbe(L, t) at initial, mid, and final times
 ax = axes[1, 0]
-ax.plot(L_centers, f_pbe[:, idx_init], label=f"t = {t_hr_pbe[idx_init]:.1f} h (initial)")
-ax.plot(L_centers, f_pbe[:, idx_mid], label=f"t = {t_hr_pbe[idx_mid]:.1f} h (mid)")
-ax.plot(L_centers, f_pbe[:, idx_final], label=f"t = {t_hr_pbe[idx_final]:.1f} h (final)")
+ax.plot(L_centers, f_pbe[:, idx_init], label=f"t = {t_pbe[idx_init]:.0f} s (initial)")
+ax.plot(L_centers, f_pbe[:, idx_final], label=f"t = {t_pbe[idx_final]:.0f} s (final)")
 ax.set_title("Crystal Size Distribution f_pbe (MoL)")
 ax.set_xlabel("Crystal Length L_centers (μm)")
 ax.set_ylabel("Distribution Density f_pbe")
@@ -279,10 +268,11 @@ ax.grid(True, alpha=0.3)
 
 # 4. Number-weighted vs. volume-weighted average length (MoM)
 ax = axes[1, 1]
-ax.plot(t_hr_mom, num_mean_mom, label="Number-weighted (mu_1_mom / mu_0_mom)", linewidth=2)
-ax.plot(t_hr_mom, vol_mean_mom, "--", label="Volume-weighted (mu_4_mom / mu_3_mom)", linewidth=2)
+ax.plot(t_s_mom, num_mean_mom, label="Number-weighted (mu_1_mom / mu_0_mom)", linewidth=2)
+ax.plot(t_s_mom, vol_mean_mom, "--", label="Volume-weighted (mu_4_mom / mu_3_mom)", linewidth=2)
+ax.set_xlim(0, t_plot_max)
 ax.set_title("Mean Crystal Size Evolution (MoM)")
-ax.set_xlabel("Time (h)")
+ax.set_xlabel("Time (s)")
 ax.set_ylabel("Mean Length (μm)")
 ax.legend()
 ax.grid(True, alpha=0.3)
