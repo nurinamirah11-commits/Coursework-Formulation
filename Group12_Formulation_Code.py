@@ -54,32 +54,36 @@ print("\n=== PARAMETERS VALUES ===")
 print(f"Estimated parameters for Growth Rate (G): k1 = {k1_est:.2f} μm s^-1, k2 = {k2_est:.2f}")
 print(f"Estimated parameters for Nucleation Rate (J): A = {A_est:.2e} s^-1 kg^-1, B = {B_est:.2f}")
 
-# Plot the experimental data and fitted models
-fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 5))
+# Single combined plot with dual y-axes (Growth Rate on left, Nucleation Rate on right)
+fig, ax1 = plt.subplots(figsize=(8.5, 5.2))
 
 S_smooth = np.linspace(min(S_data), max(S_data), 200)
-
 G_fit = G_model(S_smooth, *popt_G)
 J_fit = J_model(S_smooth, *popt_J)
 
-# Growth Rate Fit
-ax1.plot(S_smooth, G_fit, color='red', linewidth=2, label='Fitted Model (G)')
-ax1.scatter(S_data, G_data, color='blue', label='Experimental Data (G)', zorder=5)
-ax1.set_xlabel('Supersaturation (S)', fontsize=11)
-ax1.set_ylabel('Growth Rate (G)', fontsize=11)
-ax1.set_title('Growth Rate Parameter Fit', fontsize=12)
-ax1.legend()
-ax1.grid(True, linestyle='--', alpha=0.6)
+# Left y-axis: Growth Rate (G)
+color_G = 'tab:blue'
+l1, = ax1.plot(S_smooth, G_fit, color=color_G, linewidth=2.2, label='Fitted Model G(S)')
+s1 = ax1.scatter(S_data, G_data, color=color_G, marker='o', s=45, zorder=5, label='Experimental Data G')
+ax1.set_xlabel('Supersaturation S [-]', fontsize=11)
+ax1.set_ylabel('Growth Rate G [μm s⁻¹]', color=color_G, fontsize=11)
+ax1.tick_params(axis='y', labelcolor=color_G)
+ax1.grid(True, linestyle='--', alpha=0.5)
 
-# Nucleation Rate Fit
-ax2.plot(S_smooth, J_fit, color='orange', linewidth=2, label='Fitted Model (J)')
-ax2.scatter(S_data, J_data, color='green', label='Experimental Data (J)', zorder=5)
-ax2.set_xlabel('Supersaturation (S)', fontsize=11)
-ax2.set_ylabel('Nucleation Rate (J)', fontsize=11)
-ax2.set_title('Nucleation Rate Parameter Fit', fontsize=12)
-ax2.legend()
-ax2.grid(True, linestyle='--', alpha=0.6)
+# Right y-axis: Nucleation Rate (J)
+ax2 = ax1.twinx()
+color_J = 'tab:red'
+l2, = ax2.plot(S_smooth, J_fit, '--', color=color_J, linewidth=2.2, label='Fitted Model J(S)')
+s2 = ax2.scatter(S_data, J_data, color=color_J, marker='s', s=45, zorder=5, label='Experimental Data J')
+ax2.set_ylabel('Nucleation Rate J [s⁻¹ kg⁻¹]', color=color_J, fontsize=11)
+ax2.tick_params(axis='y', labelcolor=color_J)
 
+# Combined legend for all 4 series
+handles = [s1, l1, s2, l2]
+labels = [h.get_label() for h in handles]
+ax1.legend(handles, labels, loc='upper left', fontsize=9.5, framealpha=0.9)
+
+plt.title('Growth Rate (G) and Nucleation Rate (J) vs. Supersaturation (S)', fontsize=12)
 plt.tight_layout()
-plt.savefig('Kinetic_Parameter_Fit.pdf', bbox_inches='tight')  # Save the figure as a PDF file
+plt.savefig('Kinetic_Parameter_Fit.pdf', bbox_inches='tight')
 plt.show()
