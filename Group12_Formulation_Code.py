@@ -1,7 +1,7 @@
 # Formulation Coursework 2026/2027
 # Group 12 members:
 # Nurin Amirah Binti Azmi (Student ID: 14539377)
-# Ali Al Sarhani (Student ID: XXXXXXXX)
+# Ali Al Sarhani (Student ID: 14557811)
 #
 # Main objectives: 
 # To mathematically model, simulate, and optimize the batch cooling crystallization process for the Optimus fungicide
@@ -11,6 +11,11 @@ import numpy as np
 import matplotlib.pyplot as plt
 import pandas as pd
 from scipy.optimize import curve_fit
+from scipy.optimize import solve_ivp
+
+# ==============================================================================================================
+
+# PART 1 : KINETIC PARAMETERS FOR NUCLEATION AND GROWTH RATE
 
 # Experimental kinetics data of supersaturation (S), growth rate (G) and nucleation rate (J)
 # Load data directly from the CSV file
@@ -54,6 +59,85 @@ print("\n=== PARAMETERS VALUES ===")
 print(f"Estimated parameters for Growth Rate (G): k1 = {k1_est:.2f} μm s^-1, k2 = {k2_est:.2f}")
 print(f"Estimated parameters for Nucleation Rate (J): A = {A_est:.2e} s^-1 kg^-1, B = {B_est:.2f}")
 
+# ==================================================================================================================
+
+# PART 2 : DYNAMIC OF REFERENCE PROCESS
+# Method of Lines : Ali 
+
+# ===========================================================================================================
+
+# Method of Moments
+# REMINDER : DEFINE ALL THE NAME OF THE VARIABLES (make sure coherent with Ali's names of variables too)
+# sigma_1, L_centers, L_bar, m_0, rho_c, k_v, delta_L, c_0, temperature, solubility, k1, k2, A, B, t_max, t_eval
+
+def simulation_method_of_moments():
+    # Initial seed distribution (same initial seed bed as MoL)
+    gauss = (1.0 / (sigma_1 * np.sqrt(2.0 * np.pi))) * np.exp(-((L_centers - L_bar) ** 2) / (2.0 * sigma_1 ** 2))
+    f_0 = (m_0 / (rho_c * k_v * np.sum(L_centers ** 3 * gauss * delta_L))) * gauss
+
+    # Initial moments mu_0, mu_1, mu_2, mu_3, mu_4 from initial CSD f_0
+    mu_0_init = np.sum(f_0 * delta_L)
+    mu_1_init = np.sum((L_centers ** 1) * f_0 * delta_L)
+    mu_2_init = np.sum((L_centers ** 2) * f_0 * delta_L)
+    mu_3_init = np.sum((L_centers ** 3) * f_0 * delta_L)
+    mu_4_init = np.sum((L_centers ** 4) * f_0 * delta_L)
+
+    y0_mom = np.array([c_0, mu_0_init, mu_1_init, mu_2_init, mu_3_init, mu_4_init])
+
+    def mom_system(t, y):
+        c = y[0]
+        mu_0, mu_1, mu_2, mu_3, mu_4 = y[1], y[2], y[3], y[4], y[5]
+
+        # Current variables at time t
+        T = temperature(t)
+        c_star = solubility(T)
+        S = c / c_star
+        G = G_model(S, k1, k2)
+        J = J_model(S, A, B)
+
+        # Moment equations (size-independent growth G, nucleation at L = 0)
+        dmu_0_dt = J
+        dmu_1_dt = G * mu_0
+        dmu_2_dt = 2.0 * G * mu_1
+        dmu_3_dt = 3.0 * G * mu_2
+        dmu_4_dt = 4.0 * G * mu_3
+
+        # Solute mass balance coupled to third moment mu_2
+        dc_dt = -3.0 * rho_c * k_v * G * mu_2
+
+        return np.array([dc_dt, dmu_0_dt, dmu_1_dt, dmu_2_dt, dmu_3_dt, dmu_4_dt])
+
+    sol = solve_ivp(mom_system, (0, t_max), y0_mom, t_eval=t_eval, method='RK45')
+    return sol
+
+# Run Method of Moments
+sol_mom = simulation_method_of_moments()
+t_mom = sol_mom.t
+c_mom = sol_mom.y[0, :]
+mu_0_mom = sol_mom.y[1, :]
+mu_1_mom = sol_mom.y[2, :]
+mu_2_mom = sol_mom.y[3, :]
+mu_3_mom = sol_mom.y[4, :]
+mu_4_mom = sol_mom.y[5, :]
+
+crystal_mass_mom = rho_c * k_v * mu_3_mom
+
+# Number-weighted average length
+num_mean_init_mom = mu_1_mom[0] / np.maximum(mu_0_mom[0], 1e-30)
+num_mean_final_mom = mu_1_mom[-1] / np.maximum(mu_0_mom[-1], 1e-30)
+
+# Volume-weighted average length
+vol_mean_init_mom = mu_4_mom[0] / np.maximum(mu_3_mom[0], 1e-30)
+vol_mean_final_mom = mu_4_mom[-1] / np.maximum(mu_3_mom[-1], 1e-30)
+
+# ==================================================================================================================
+
+# Optimisation : Ali
+
+# ==================================================================================================================
+
+# will combine all 4 sub-plot in 1 plot at the end of the coding
+# Plot 1 : Nucleation and growth rate vs. supersaturation
 # Single combined plot with dual y-axes (Growth Rate on left, Nucleation Rate on right)
 fig, ax1 = plt.subplots(figsize=(8.5, 5.2))
 
@@ -87,3 +171,7 @@ plt.title('Growth Rate (G) and Nucleation Rate (J) vs. Supersaturation (S)', fon
 plt.tight_layout()
 plt.savefig('Kinetic_Parameter_Fit.pdf', bbox_inches='tight')
 plt.show()
+
+# Plot 2 : Evolution of crystal mass and solute with time
+# Plot 3 : Study case of concentration and temperature with productivity
+# Plot 4 : CSD of initial case, reference and optimised
