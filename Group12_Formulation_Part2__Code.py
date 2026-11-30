@@ -209,74 +209,35 @@ print(f"MoM Number-Weighted Mean final:      {num_mean_final_mom:.4f} μm")
 print(f"\nMoM Volume-Weighted Mean initial:    {vol_mean_init_mom:.4f} μm")
 print(f"MoM Volume-Weighted Mean final:      {vol_mean_final_mom:.4f} μm")
 
-# Plotting graph to see better the results
-# Time in seconds (linear axis, zoomed on the transient)
-t_s_pbe = t_pbe
-t_s_mom = t_mom
-
-# Zoom window (s) for the time plots: change this value to zoom in or out
+# Plotting 1 combined graph: evolution of crystal mass and dissolved solute concentration over time
 t_plot_max = 200.0
 
-# Solubility curve c*(T(t)) along the simulation time grid
-T_profile = temperature(t_pbe)
-c_star_profile = solubility(T_profile)
+fig, ax1 = plt.subplots(figsize=(8.5, 5.2))
 
-# Time-series mean sizes from MoM
-num_mean_mom = mu_1_mom / np.maximum(mu_0_mom, 1e-30)
-vol_mean_mom = mu_4_mom / np.maximum(mu_3_mom, 1e-30)
+# Left y-axis: Total Crystal Mass m_c(t) (g) -> increases over time
+color_mass = "tab:blue"
+l1, = ax1.plot(t_pbe, crystal_mass_pbe, color=color_mass, linewidth=2.2, label="Crystal Mass (MoL)")
+l2, = ax1.plot(t_mom, crystal_mass_mom, "--", color=color_mass, linewidth=2.0, label="Crystal Mass (MoM)")
+ax1.set_xlim(0, t_plot_max)
+ax1.set_xlabel("Time (s)", fontsize=11)
+ax1.set_ylabel("Crystal Mass (g)", color=color_mass, fontsize=11)
+ax1.tick_params(axis="y", labelcolor=color_mass)
+ax1.grid(True, linestyle="--", alpha=0.4)
 
-# Indices for CSD snapshots: initial, middle of the zoom window, final
-idx_init = 0
-idx_mid = np.argmin(np.abs(t_pbe - t_plot_max / 2))
-idx_final = -1
+# Right y-axis: Dissolved Solute Concentration c(t) (g/kg) -> decreases over time
+ax2 = ax1.twinx()
+color_conc = "tab:orange"
+l3, = ax2.plot(t_pbe, c_pbe, color=color_conc, linewidth=2.2, label="Solute Concentration c(t) (MoL)")
+l4, = ax2.plot(t_mom, c_mom, "--", color=color_conc, linewidth=2.0, label="Solute Concentration c(t) (MoM)")
+ax2.set_ylabel("Solute Concentration c(t) (g/kg)", color=color_conc, fontsize=11)
+ax2.tick_params(axis="y", labelcolor=color_conc)
 
-fig, axes = plt.subplots(2, 2, figsize=(13, 9))
-fig.suptitle("Batch Cooling Crystallization: MoL vs. MoM Comparison", fontsize=14)
+# Combined legend for all 4 curves
+handles = [l1, l2, l3, l4]
+labels = [h.get_label() for h in handles]
+ax1.legend(handles, labels, loc="center right", fontsize=9.5, framealpha=0.9)
 
-# 1. Solute concentration c(t) and solubility c*(T(t))
-ax = axes[0, 0]
-ax.plot(t_s_pbe, c_pbe, label="c_pbe (MoL)", linewidth=2)
-ax.plot(t_s_mom, c_mom, "--", label="c_mom (MoM)", linewidth=2)
-ax.plot(t_s_pbe, c_star_profile, ":", label="Solubility c*(T)", linewidth=1.8)
-ax.set_xlim(0, t_plot_max)
-ax.set_title("Solute Concentration vs. Time")
-ax.set_xlabel("Time (s)")
-ax.set_ylabel("Concentration (g/kg)")
-ax.legend()
-ax.grid(True, alpha=0.3)
-
-# 2. Total crystal mass: crystal_mass_pbe vs. crystal_mass_mom
-ax = axes[0, 1]
-ax.plot(t_s_pbe, crystal_mass_pbe, label="crystal_mass_pbe (MoL)", linewidth=2)
-ax.plot(t_s_mom, crystal_mass_mom, "--", label="crystal_mass_mom (MoM)", linewidth=2)
-ax.set_xlim(0, t_plot_max)
-ax.set_title("Total Crystal Mass vs. Time")
-ax.set_xlabel("Time (s)")
-ax.set_ylabel("Crystal Mass (g)")
-ax.legend()
-ax.grid(True, alpha=0.3)
-
-# 3. Crystal size distribution f_pbe(L, t) at initial, mid, and final times
-ax = axes[1, 0]
-ax.plot(L_centers, f_pbe[:, idx_init], label=f"t = {t_pbe[idx_init]:.0f} s (initial)")
-ax.plot(L_centers, f_pbe[:, idx_final], label=f"t = {t_pbe[idx_final]:.0f} s (final)")
-ax.set_title("Crystal Size Distribution f_pbe (MoL)")
-ax.set_xlabel("Crystal Length L_centers (μm)")
-ax.set_ylabel("Distribution Density f_pbe")
-ax.legend()
-ax.grid(True, alpha=0.3)
-
-# 4. Number-weighted vs. volume-weighted average length (MoM)
-ax = axes[1, 1]
-ax.plot(t_s_mom, num_mean_mom, label="Number-weighted (mu_1_mom / mu_0_mom)", linewidth=2)
-ax.plot(t_s_mom, vol_mean_mom, "--", label="Volume-weighted (mu_4_mom / mu_3_mom)", linewidth=2)
-ax.set_xlim(0, t_plot_max)
-ax.set_title("Mean Crystal Size Evolution (MoM)")
-ax.set_xlabel("Time (s)")
-ax.set_ylabel("Mean Length (μm)")
-ax.legend()
-ax.grid(True, alpha=0.3)
-
+plt.title("Evolution of Crystal Mass and Solute Depletion Over Time (MoL vs. MoM)", fontsize=12)
 plt.tight_layout()
-plt.savefig('MoL_vs_MoM_Comparison.pdf', bbox_inches='tight')  # Save the figure as a PDF file
+plt.savefig("Crystal_Mass_and_Solute_Depletion.pdf", bbox_inches="tight")
 plt.show()
