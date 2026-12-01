@@ -329,15 +329,15 @@ c0_case = 7.0
 print()
 print("=== PART 3 : OPTIMISATION STUDY RESULTS ===")
 print("Study A: T = 15 C")
-print("c0   S0     t95[s]  Prod[g/kg/h]  Size[um]  New crystals")
+print(f"{'c0':<5} {'S0':<6} {'t95[s]':<8} {'Prod[g/kg/h]':<14} {'Size[um]':<10} {'New crystals':>12}")
 while True:
     t_95, prod, size, new = run_batch(c0_case, 15)
     c0_values.append(c0_case)
     prod_A.append(prod)
-    print(c0_case, " ", round(c0_case / solubility(15), 2), "  ", round(t_95, 1),
-          "  ", round(prod), "  ", round(size, 1), "  ", round(new, 2))
+    print(f"{c0_case:<5.1f} {c0_case / solubility(15):<6.2f} {t_95:<8.1f} "
+          f"{prod:<14.0f} {size:<10.1f} {new:>12.2f}")
     if new >= nuclei_limit:
-        print("First nuclei at c0 =", c0_case, "g/kg")
+        print(f"First nuclei at c0 = {c0_case:.1f} g/kg")
         break
     c0_case = c0_case + 0.5
 
@@ -347,15 +347,15 @@ prod_B = []
 T_case = 20.0
 print()
 print("Study B: c0 = 8 g/kg")
-print("T    S0     t95[s]  Prod[g/kg/h]  Size[um]  New crystals")
+print(f"{'T':<5} {'S0':<6} {'t95[s]':<8} {'Prod[g/kg/h]':<14} {'Size[um]':<10} {'New crystals':>12}")
 while True:
     t_95, prod, size, new = run_batch(8, T_case)
     T_values.append(T_case)
     prod_B.append(prod)
-    print(T_case, " ", round(8 / solubility(T_case), 2), "  ", round(t_95, 1),
-          "  ", round(prod), "  ", round(size, 1), "  ", round(new, 2))
+    print(f"{T_case:<5.1f} {8 / solubility(T_case):<6.2f} {t_95:<8.1f} "
+          f"{prod:<14.0f} {size:<10.1f} {new:>12.2f}")
     if new >= nuclei_limit:
-        print("First nuclei at T =", T_case, "C")
+        print(f"First nuclei at T = {T_case:.1f} C")
         break
     T_case = T_case - 1.0
 
@@ -448,7 +448,7 @@ ax_a.legend(handles_a, [h.get_label() for h in handles_a], loc='upper left',
 ax_a.set_title('(a) Kinetic Fits vs. S', fontsize=8.5, fontweight='bold', pad=4)
 
 # # (b) Reference Dynamics: Crystal Mass & Solute Concentration 
-t_plot_max = 180.0
+t_plot_max = 130.0
 color_mass = 'tab:blue'
 l1_b, = ax_b.plot(ts, crystal_mass_s, color=color_mass, lw=1.6, label='Mass (MoL)')
 ax_b.set_xlim(0, t_plot_max)
